@@ -389,6 +389,15 @@ struct TcpStream(Movable, Readable):
 
     # ── Context manager ───────────────────────────────────────────────────────
 
+    def as_raw_fd(self) -> c_int:
+        """Return the underlying file descriptor.
+
+        The returned fd is borrowed; its lifetime is tied to
+        ``self``. Callers must not ``close(fd)`` themselves; let
+        ``TcpStream`` own the close. Same contract as
+        :meth:`flare.uds.UnixStream.as_raw_fd`."""
+        return self._socket.fd
+
     def __enter__(var self) -> TcpStream:
         """Transfer ownership of ``self`` into the ``with`` block.
 
