@@ -93,6 +93,22 @@ def _do_ssl_ctx_new_server(
     return addr
 
 
+def _do_ssl_ctx_new_server_from_pem(
+    imm lib: OwnedDLHandle, var cert_pem: String, var key_pem: String
+) raises -> Int:
+    var f = dl_sym[def(Int, Int) thin abi("C") -> Int](
+        lib, "flare_ssl_ctx_new_server_from_pem"
+    )
+    var cert_c = cert_pem.as_c_string_slice()
+    var key_c = key_pem.as_c_string_slice()
+    var addr = f(Int(cert_c.unsafe_ptr()), Int(key_c.unsafe_ptr()))
+    _ = cert_pem^
+    _ = key_pem^
+    if addr == 0:
+        raise Error("flare_ssl_ctx_new_server_from_pem failed (see TLS error log)")
+    return addr
+
+
 def _do_ssl_ctx_free(imm lib: OwnedDLHandle, addr: Int) raises:
     var f = dl_sym[def(Int) thin abi("C") -> None](lib, "flare_ssl_ctx_free")
     f(addr)
@@ -264,6 +280,13 @@ struct ServerCtx(Movable):
         """
         var lib = OwnedDLHandle(_find_flare_lib())
         var addr = _do_ssl_ctx_new_server(lib, cert_path, key_path)
+        return ServerCtx(lib^, addr)
+
+    @staticmethod
+    def new_from_pem(cert_pem: String, key_pem: String) raises -> ServerCtx:
+        """Construct a TLS server context from in-memory PEM strings."""
+        var lib = OwnedDLHandle(_find_flare_lib())
+        var addr = _do_ssl_ctx_new_server_from_pem(lib, cert_pem, key_pem)
         return ServerCtx(lib^, addr)
 
     def reload(self, cert_path: String, key_path: String) raises:
