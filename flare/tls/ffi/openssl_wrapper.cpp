@@ -493,6 +493,12 @@ flare_ssl_ctx_t flare_ssl_ctx_new_server_from_pem(
             return nullptr;
         }
     }
+    /* A failed parse with unread bytes is malformed trailing PEM, not EOF. */
+    if (BIO_ctrl_pending(cert_bio) > 0) {
+        capture_openssl_errors();
+        BIO_free(cert_bio); BIO_free(key_bio); SSL_CTX_free(ctx);
+        return nullptr;
+    }
     /* PEM EOF leaves an expected parse error on OpenSSL's error stack. */
     ERR_clear_error();
 
