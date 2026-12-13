@@ -440,7 +440,7 @@ flare_ssl_ctx_t flare_ssl_ctx_new_server_from_pem(
     const char* cert_pem, const char* key_pem
 ) {
     ERR_clear_error();
-    if (!cert_pem || !key_pem || cert_pem[0] == '\\0' || key_pem[0] == '\\0') {
+    if (!cert_pem || !key_pem || cert_pem[0] == '\0' || key_pem[0] == '\0') {
         set_error("flare_ssl_ctx_new_server_from_pem: PEM buffers required");
         return nullptr;
     }
