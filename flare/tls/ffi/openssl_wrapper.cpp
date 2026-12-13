@@ -13,6 +13,8 @@
 #include <openssl/err.h>
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
+#include <openssl/pem.h>
+#include <climits>
 #include <string.h>
 #include <string>
 
@@ -425,6 +427,89 @@ flare_ssl_ctx_t flare_ssl_ctx_new_server(
     if (SSL_CTX_use_PrivateKey_file(ctx, key_path, SSL_FILETYPE_PEM) != 1) {
         capture_openssl_errors(); SSL_CTX_free(ctx); return nullptr;
     }
+    if (SSL_CTX_check_private_key(ctx) != 1) {
+        capture_openssl_errors(); SSL_CTX_free(ctx); return nullptr;
+    }
+    return static_cast<void*>(ctx);
+}
+
+/* Create a server context from caller-owned PEM buffers. No temporary
+ * files are created: certificate and private-key material are parsed
+ * directly by OpenSSL memory BIOs. */
+flare_ssl_ctx_t flare_ssl_ctx_new_server_from_pem(
+    const char* cert_pem, const char* key_pem
+) {
+    ERR_clear_error();
+    if (!cert_pem || !key_pem || cert_pem[0] == '\0' || key_pem[0] == '\0') {
+        set_error("flare_ssl_ctx_new_server_from_pem: PEM buffers required");
+        return nullptr;
+    }
+    const size_t cert_len = strlen(cert_pem);
+    const size_t key_len = strlen(key_pem);
+    if (cert_len > INT_MAX || key_len > INT_MAX) {
+        set_error("flare_ssl_ctx_new_server_from_pem: PEM buffer too large");
+        return nullptr;
+    }
+
+    SSL_CTX* ctx = SSL_CTX_new(TLS_server_method());
+    if (!ctx) { capture_openssl_errors(); return nullptr; }
+    if (SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION) != 1) {
+        capture_openssl_errors(); SSL_CTX_free(ctx); return nullptr;
+    }
+    SSL_CTX_set_options(ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3
+                            | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1);
+    if (SSL_CTX_set_cipher_list(ctx, FORWARD_SECRET_CIPHERS) != 1) {
+        capture_openssl_errors(); SSL_CTX_free(ctx); return nullptr;
+    }
+
+    BIO* cert_bio = BIO_new_mem_buf(cert_pem, static_cast<int>(cert_len));
+    BIO* key_bio = BIO_new_mem_buf(key_pem, static_cast<int>(key_len));
+    if (!cert_bio || !key_bio) {
+        capture_openssl_errors();
+        if (cert_bio) BIO_free(cert_bio);
+        if (key_bio) BIO_free(key_bio);
+        SSL_CTX_free(ctx);
+        return nullptr;
+    }
+
+    X509* leaf = PEM_read_bio_X509_AUX(cert_bio, nullptr, nullptr, nullptr);
+    if (!leaf || SSL_CTX_use_certificate(ctx, leaf) != 1) {
+        if (leaf) X509_free(leaf);
+        capture_openssl_errors();
+        BIO_free(cert_bio); BIO_free(key_bio); SSL_CTX_free(ctx);
+        return nullptr;
+    }
+    X509_free(leaf);
+
+    for (;;) {
+        X509* chain_cert = PEM_read_bio_X509(cert_bio, nullptr, nullptr, nullptr);
+        if (!chain_cert) break;
+        int chain_rc = SSL_CTX_add1_chain_cert(ctx, chain_cert);
+        X509_free(chain_cert);
+        if (chain_rc != 1) {
+            capture_openssl_errors();
+            BIO_free(cert_bio); BIO_free(key_bio); SSL_CTX_free(ctx);
+            return nullptr;
+        }
+    }
+    if (BIO_ctrl_pending(cert_bio) > 0) {
+        capture_openssl_errors();
+        BIO_free(cert_bio); BIO_free(key_bio); SSL_CTX_free(ctx);
+        return nullptr;
+    }
+    ERR_clear_error();
+
+    EVP_PKEY* key = PEM_read_bio_PrivateKey(key_bio, nullptr, nullptr, nullptr);
+    if (!key || SSL_CTX_use_PrivateKey(ctx, key) != 1) {
+        if (key) EVP_PKEY_free(key);
+        capture_openssl_errors();
+        BIO_free(cert_bio); BIO_free(key_bio); SSL_CTX_free(ctx);
+        return nullptr;
+    }
+    EVP_PKEY_free(key);
+    BIO_free(cert_bio);
+    BIO_free(key_bio);
+
     if (SSL_CTX_check_private_key(ctx) != 1) {
         capture_openssl_errors(); SSL_CTX_free(ctx); return nullptr;
     }

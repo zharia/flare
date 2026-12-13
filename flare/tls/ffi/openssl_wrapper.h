@@ -177,6 +177,12 @@ flare_ssl_ctx_t flare_ssl_ctx_new_server(
  *
  * @return 0 on success, -1 on failure.
  */
+/* Create a server SSL_CTX from in-memory PEM certificate-chain and
+ * private-key buffers. No filesystem access or temporary files. */
+flare_ssl_ctx_t flare_ssl_ctx_new_server_from_pem(
+    const char* cert_pem, const char* key_pem
+);
+
 int flare_ssl_ctx_reload(
     flare_ssl_ctx_t ctx, const char* cert_path, const char* key_path
 );
