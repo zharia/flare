@@ -105,6 +105,18 @@ def test_stream_peer_addr_matches_server() raises:
     l.close()
 
 
+def test_stream_as_raw_fd_is_borrowed_descriptor() raises:
+    """The raw-fd accessor exposes each live stream's OS descriptor."""
+    var listener = TcpListener.bind(SocketAddr.localhost(0))
+    var client = TcpStream.connect(SocketAddr.localhost(listener.local_addr().port))
+    var server = listener.accept()
+    assert_true(client.as_raw_fd() >= 0, "client raw fd is non-negative")
+    assert_true(server.as_raw_fd() >= 0, "accepted raw fd is non-negative")
+    client.close()
+    server.close()
+    listener.close()
+
+
 def test_stream_local_addr_is_nonzero() raises:
     """The client's ephemeral port is non-zero."""
     var l = TcpListener.bind(SocketAddr.localhost(0))
