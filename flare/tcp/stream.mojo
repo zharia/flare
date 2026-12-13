@@ -548,6 +548,15 @@ struct TcpStream(Movable, Readable):
 
     # ── Introspection ─────────────────────────────────────────────────────────
 
+    def as_raw_fd(self) -> c_int:
+        """Return the borrowed native socket descriptor.
+
+        The stream retains ownership; callers must not close the returned
+        descriptor. This is intended for readiness registration and other
+        APIs that need to observe the underlying socket without taking it.
+        """
+        return self._socket.fd
+
     def peer_addr(self) -> SocketAddr:
         """Return the remote socket address.
 
